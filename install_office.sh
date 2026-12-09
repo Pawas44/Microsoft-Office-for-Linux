@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
 # Path: ./install_office.sh
-# Automated Microsoft Office 2024 Pro Plus installer on Kali Linux / Debian / Ubuntu via Wine.
+# Automated Microsoft Office 2024 Pro Plus installer on Linux (Kali/Ubuntu/Debian/Fedora/Arch) via Wine + ODT.
 #
 # Source Path Notes (Windows -> Linux):
-#   If your Office package lives on Windows at:
-#     C:\Users\<user>\Downloads\_igetintopc.com_Microsoft_Office_2019-2024_Pro_Plus_2026_x64
-#   copy it to Linux (e.g., ~/office_source) or reference a mounted Windows/WSL path:
+#   Copy your Windows Office folder/ISO to Linux (e.g., ~/office_source) or pass a mounted path:
 #     ./install_office.sh --source ~/office_source
 #     ./install_office.sh --source /mnt/c/Users/<user>/Downloads/<office_folder>
 #     ./install_office.sh --source ~/Downloads/Office2024.iso
@@ -20,21 +18,23 @@ CALLER_PWD="$(pwd)"
 WINEPREFIX="${WINEPREFIX:-$HOME/.wine-office2024}"
 WINEARCH="win64"
 REPO_REMOTE_URL="https://github.com/Pawas44/Microsoft-Office-for-Linux.git"
-COMMIT_MESSAGE="Initial Office 2024 Installer"
+COMMIT_MESSAGE="Make Linux workflow complete across Wine and WinApps"
 
 SOURCE_PATH=""
 RESOLVED_SOURCE_DIR=""
 ODT_EXE=""
+EDITION="volume"   # volume (PerpetualVL2024 / ProPlus2024Volume) | retail (Retail / ProPlus2024Retail)
 OFFICE_LANG="en-us"
 SELECTED_APPS="Word,Excel,PowerPoint"
 PIDKEY=""
 KMS_HOST=""
 SKIP_DEPS=0
 SKIP_CLEANUP=0
-SKIP_GIT=0
+PUSH_GIT=0
 DRY_RUN=0
 
 STAGING_DIR=""
+RUNTIME_XML_TMP=""
 
 # ---------------------------------------------------------------------------
 # Logging & Helpers
@@ -56,6 +56,9 @@ cleanup_temp() {
     log_info "Cleaning temporary staging directory: $STAGING_DIR"
     rm -rf "$STAGING_DIR"
   fi
+  if [[ -n "${RUNTIME_XML_TMP:-}" && -f "$RUNTIME_XML_TMP" ]]; then
+    rm -f "$RUNTIME_XML_TMP"
+  fi
 }
 trap cleanup_temp EXIT
 
@@ -76,20 +79,22 @@ usage() {
   cat <<'EOF'
 Usage: ./install_office.sh [OPTIONS]
 
-Automates source validation, ISO extraction, Wine setup, Office cleanup,
-ODT configuration/installation, legitimate ospp.vbs licensing, and GitHub push.
+Automates source validation, ISO extraction, multi-distro Wine setup, Office cleanup,
+ODT configuration/installation, desktop launcher creation, and ospp.vbs licensing.
 
 Options:
   --source PATH       Path to extracted Office folder or .iso file
                       (default: current dir, ~/office_source, or interactive prompt)
   --prefix PATH       Wine prefix directory (default: ~/.wine-office2024)
+  --edition TYPE      'volume' (ProPlus2024Volume, default) or 'retail' (ProPlus2024Retail)
   --apps LIST         Comma-separated apps to keep (default: Word,Excel,PowerPoint)
   --lang CODE         Office language ID (default: en-us)
   --pidkey KEY        Legitimate 25-character MAK/Retail product key
   --kms-host HOST     Legitimate KMS server hostname for volume activation
-  --skip-deps         Skip apt package and winetricks installation
+  --skip-deps         Skip host package and winetricks installation
   --skip-cleanup      Skip Phase 2 Wine registry/Office cleanup
-  --skip-git          Skip Phase 5 GitHub repository initialization and push
+  --push-git          Run optional Phase 5 GitHub commit/push helper
+  --skip-git          No-op compatibility flag (Git push is opt-in via --push-git)
   --dry-run           Print mutating commands without executing them
   -h, --help          Show this help message
 EOF
@@ -100,13 +105,21 @@ parse_args() {
     case "$1" in
       --prefix)       WINEPREFIX="${2:?Missing path for --prefix}"; shift 2 ;;
       --source)       SOURCE_PATH="${2:?Missing path for --source}"; shift 2 ;;
+      --edition)
+        EDITION="${2:?Missing value for --edition}"
+        if [[ "$EDITION" != "volume" && "$EDITION" != "retail" ]]; then
+          die "--edition must be 'volume' or 'retail'"
+        fi
+        shift 2
+        ;;
       --apps)         SELECTED_APPS="${2:?Missing list for --apps}"; shift 2 ;;
       --lang)         OFFICE_LANG="${2:?Missing language for --lang}"; shift 2 ;;
       --pidkey)       PIDKEY="${2:?Missing key for --pidkey}"; shift 2 ;;
       --kms-host)     KMS_HOST="${2:?Missing host for --kms-host}"; shift 2 ;;
       --skip-deps)    SKIP_DEPS=1; shift ;;
       --skip-cleanup) SKIP_CLEANUP=1; shift ;;
-      --skip-git)     SKIP_GIT=1; shift ;;
+      --push-git)     PUSH_GIT=1; shift ;;
+      --skip-git)     PUSH_GIT=0; shift ;;
       --dry-run)      DRY_RUN=1; shift ;;
       -h|--help)      usage; exit 0 ;;
       *)              die "Unknown option: $1 (use --help)" ;;
@@ -123,8 +136,6 @@ find_odt_executable() {
 }
 
 resolve_source_input() {
-  # If --source was omitted, check current directory first, then ~/office_source,
-  # or prompt the user interactively before running long Wine installations.
   if [[ -z "$SOURCE_PATH" ]]; then
     local cwd_odt
     cwd_odt="$(find_odt_executable "$CALLER_PWD")"
@@ -140,10 +151,8 @@ resolve_source_input() {
     fi
   fi
 
-  # Expand leading tilde if supplied via interactive read
   SOURCE_PATH="${SOURCE_PATH/#\~/$HOME}"
 
-  # Verify the provided source path exists (either directory or .iso file)
   if [[ "${SOURCE_PATH,,}" == *.iso ]]; then
     if [[ ! -f "$SOURCE_PATH" ]]; then
       printf 'Error: Source directory %s does not exist. Please provide the correct path using --source.\n' "$SOURCE_PATH" >&2
@@ -178,7 +187,7 @@ prepare_iso_source_if_needed() {
   fi
 
   if (( ! DRY_RUN )) && ! command -v 7z >/dev/null 2>&1; then
-    die "7z (p7zip-full) is required to extract ISO files."
+    die "7z (7zip / p7zip-full) is required to extract ISO files."
   fi
 
   STAGING_DIR="$(mktemp -d -t office2024-iso-XXXXXX)"
@@ -199,27 +208,15 @@ prepare_iso_source_if_needed() {
 }
 
 # ---------------------------------------------------------------------------
-# Phase 1: Environment Setup
+# Phase 1: Multi-Distro Host Dependencies & Wine Prefix Setup
 # ---------------------------------------------------------------------------
-phase1_environment_setup() {
-  log_info "=== Phase 1: Environment Setup ==="
-
-  if [[ -r /etc/os-release ]]; then
-    local distro_name
-    distro_name="$(. /etc/os-release && printf '%s' "${PRETTY_NAME:-${ID:-Linux}}")"
-    log_info "Detected OS: $distro_name"
-  fi
-
-  if (( ! SKIP_DEPS )); then
-    if ! command -v apt-get >/dev/null 2>&1; then
-      die "apt-get not found. Install wine/winetricks/7z manually and re-run with --skip-deps."
-    fi
-
-    log_info "Ensuring 32-bit multiarch support (i386) and installing Wine/Winetricks..."
+install_host_packages() {
+  if command -v apt-get >/dev/null 2>&1; then
+    log_info "Installing dependencies via apt-get (Kali/Ubuntu/Debian)..."
     run_cmd sudo dpkg --add-architecture i386
     run_cmd sudo apt-get update
 
-    local pkgs=(wine winetricks cabextract curl git openssh-client)
+    local pkgs=(wine winetricks cabextract curl git openssh-client xdg-utils)
     if apt-cache show 7zip >/dev/null 2>&1; then
       pkgs+=(7zip)
     else
@@ -232,15 +229,58 @@ phase1_environment_setup() {
       pkgs+=(wine32)
     fi
     run_cmd sudo apt-get install -y "${pkgs[@]}"
+  elif command -v dnf >/dev/null 2>&1; then
+    log_info "Installing dependencies via dnf (Fedora/RHEL)..."
+    run_cmd sudo dnf install -y wine winetricks p7zip p7zip-plugins cabextract curl git openssh-clients xdg-utils
+  elif command -v pacman >/dev/null 2>&1; then
+    log_info "Installing dependencies via pacman (Arch/Manjaro)..."
+    run_cmd sudo pacman -S --needed --noconfirm wine winetricks p7zip cabextract curl git openssh xdg-utils
   else
-    log_warn "Skipping apt/winetricks installation (--skip-deps)."
+    die "Unsupported package manager. Install wine, winetricks, 7z, cabextract, and git manually, then re-run with --skip-deps."
+  fi
+}
+
+preflight_runtime_checks() {
+  if (( DRY_RUN )); then
+    return 0
   fi
 
-  for bin in wine winetricks git; do
+  if [[ -z "${DISPLAY:-}" && -z "${WAYLAND_DISPLAY:-}" ]]; then
+    die "No GUI display detected (DISPLAY and WAYLAND_DISPLAY are empty). Run from a desktop terminal, WSLg, or X11 forwarding session."
+  fi
+
+  local wine_ver major_ver
+  wine_ver="$(wine --version 2>/dev/null || true)"
+  log_info "Wine version: ${wine_ver:-unknown}"
+  major_ver="$(printf '%s' "$wine_ver" | sed -n 's/^wine-\([0-9]*\)\..*/\1/p')"
+  if [[ -n "$major_ver" && "$major_ver" -lt 8 ]]; then
+    log_warn "Wine $wine_ver is older than 8.0; Office 2024 Click-to-Run has very low compatibility on Wine < 8."
+    log_warn "Consider installing WineHQ Staging or using ./setup_winapps_host.sh (KVM + FreeRDP)."
+  fi
+}
+
+phase1_environment_setup() {
+  log_info "=== Phase 1: Environment Setup ==="
+
+  if [[ -r /etc/os-release ]]; then
+    local distro_name
+    distro_name="$(. /etc/os-release && printf '%s' "${PRETTY_NAME:-${ID:-Linux}}")"
+    log_info "Detected OS: $distro_name"
+  fi
+
+  if (( ! SKIP_DEPS )); then
+    install_host_packages
+  else
+    log_warn "Skipping host package and winetricks setup (--skip-deps)."
+  fi
+
+  for bin in wine wineboot winepath winetricks git; do
     if (( ! DRY_RUN )) && ! command -v "$bin" >/dev/null 2>&1; then
       die "Required command '$bin' is missing."
     fi
   done
+
+  preflight_runtime_checks
 
   export WINEPREFIX
   export WINEARCH
@@ -255,9 +295,13 @@ phase1_environment_setup() {
   fi
 
   if (( ! SKIP_DEPS )); then
-    log_info "Configuring Windows 10 target and installing vcrun2019 + dotnet48 via winetricks..."
-    log_warn "dotnet48 installation under Wine can take several minutes."
+    log_info "Setting Windows 10 target and installing Office runtime verbs..."
+    log_warn "dotnet48 and corefonts can take several minutes."
     run_cmd env WINEPREFIX="$WINEPREFIX" WINEARCH="$WINEARCH" winetricks -q win10
+    for verb in corefonts msxml6 riched20 gdiplus; do
+      run_cmd env WINEPREFIX="$WINEPREFIX" WINEARCH="$WINEARCH" winetricks -q "$verb" || \
+        log_warn "Optional winetricks verb '$verb' returned non-zero; continuing."
+    done
     run_cmd env WINEPREFIX="$WINEPREFIX" WINEARCH="$WINEARCH" winetricks -q vcrun2019
     run_cmd env WINEPREFIX="$WINEPREFIX" WINEARCH="$WINEARCH" winetricks -q dotnet48
   fi
@@ -349,6 +393,15 @@ generate_configuration_xml() {
     fi
   done
 
+  local channel product_id
+  if [[ "$EDITION" == "volume" ]]; then
+    channel="PerpetualVL2024"
+    product_id="ProPlus2024Volume"
+  else
+    channel="Retail"
+    product_id="ProPlus2024Retail"
+  fi
+
   local pid_attr=""
   if [[ -n "$PIDKEY" ]]; then
     pid_attr=" PIDKEY=\"${PIDKEY}\""
@@ -359,16 +412,16 @@ generate_configuration_xml() {
     src_attr=" SourcePath=\"${local_source_win}\""
   fi
 
-  log_info "Generating ODT configuration XML at: $xml_path"
+  log_info "Generating ODT configuration XML at: $xml_path ($channel / $product_id)"
   if (( DRY_RUN )); then
-    log_info "[DRY-RUN] Would write ProPlus2024Volume configuration.xml keeping: $SELECTED_APPS"
+    log_info "[DRY-RUN] Would write $product_id configuration.xml keeping: $SELECTED_APPS"
     return 0
   fi
 
   cat > "$xml_path" <<EOF
 <Configuration>
-  <Add OfficeClientEdition="64" Channel="PerpetualVL2024"${src_attr}>
-    <Product ID="ProPlus2024Volume"${pid_attr}>
+  <Add OfficeClientEdition="64" Channel="${channel}"${src_attr}>
+    <Product ID="${product_id}"${pid_attr}>
       <Language ID="${OFFICE_LANG}" />
 ${exclude_block}    </Product>
   </Add>
@@ -385,9 +438,14 @@ phase3_install_office() {
 
   prompt_app_selection
 
-  local odt_dir
+  local odt_dir config_xml
   odt_dir="$(dirname "$ODT_EXE")"
-  local config_xml="$odt_dir/configuration.generated.xml"
+  if [[ -w "$SCRIPT_DIR" ]]; then
+    config_xml="$SCRIPT_DIR/configuration.generated.xml"
+  else
+    RUNTIME_XML_TMP="$(mktemp -t office2024-config-XXXXXX.xml)"
+    config_xml="$RUNTIME_XML_TMP"
+  fi
 
   local win_source=""
   if [[ -d "$odt_dir/Office/Data" ]]; then
@@ -404,7 +462,7 @@ phase3_install_office() {
   fi
 
   log_info "Running ODT configure inside Wine prefix ($WINEPREFIX)..."
-  log_warn "Note: Office 2024 Click-to-Run under vanilla Wine is experimental and may fail on RPC/WebView2 services."
+  log_warn "If ODT fails due to Wine Click-to-Run/WebView2 limits, run ./setup_winapps_host.sh for KVM + FreeRDP integration."
   run_cmd env WINEPREFIX="$WINEPREFIX" WINEARCH="$WINEARCH" wine "$ODT_EXE" /configure "$win_config_xml"
   run_cmd env WINEPREFIX="$WINEPREFIX" wineserver -w
 
@@ -412,7 +470,7 @@ phase3_install_office() {
 }
 
 # ---------------------------------------------------------------------------
-# Phase 4: Legitimate Licensing via ospp.vbs
+# Phase 4: Legitimate Licensing & Linux Desktop Shortcuts
 # ---------------------------------------------------------------------------
 locate_ospp_vbs() {
   for candidate in \
@@ -451,23 +509,82 @@ activate_with_ospp() {
   fi
 }
 
+create_desktop_launchers() {
+  local apps_dir="$HOME/.local/share/applications"
+  local office_root=""
+  for candidate in \
+    "$WINEPREFIX/drive_c/Program Files/Microsoft Office/root/Office16" \
+    "$WINEPREFIX/drive_c/Program Files/Microsoft Office/Office16"; do
+    if [[ -d "$candidate" ]]; then
+      office_root="$candidate"
+      break
+    fi
+  done
+
+  if [[ -z "$office_root" ]]; then
+    log_info "Office binary directory not found yet; skipping .desktop launcher generation."
+    return 0
+  fi
+
+  run_cmd mkdir -p "$apps_dir"
+
+  local -A app_bins=(
+    ["word"]="WINWORD.EXE|Microsoft Word 2024|application/msword;application/vnd.openxmlformats-officedocument.wordprocessingml.document;"
+    ["excel"]="EXCEL.EXE|Microsoft Excel 2024|application/vnd.ms-excel;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;"
+    ["powerpoint"]="POWERPNT.EXE|Microsoft PowerPoint 2024|application/vnd.ms-powerpoint;application/vnd.openxmlformats-officedocument.presentationml.presentation;"
+    ["outlook"]="OUTLOOK.EXE|Microsoft Outlook 2024|"
+  )
+
+  local created=0
+  for key in "${!app_bins[@]}"; do
+    IFS='|' read -r exe_name label mimes <<< "${app_bins[$key]}"
+    local exe_path="$office_root/$exe_name"
+    if [[ -f "$exe_path" ]]; then
+      local desktop_file="$apps_dir/office2024-${key}.desktop"
+      if (( DRY_RUN )); then
+        log_info "[DRY-RUN] Would create launcher: $desktop_file"
+      else
+        cat > "$desktop_file" <<EOF
+[Desktop Entry]
+Type=Application
+Name=$label
+Exec=env WINEPREFIX="$WINEPREFIX" wine "$exe_path" %U
+Icon=application-x-ms-dos-executable
+Terminal=false
+Categories=Office;
+MimeType=$mimes
+StartupWMClass=${exe_name,,}
+EOF
+        chmod +x "$desktop_file"
+        log_info "Created Linux desktop launcher: $desktop_file"
+      fi
+      created=1
+    fi
+  done
+
+  if (( created && ! DRY_RUN )) && command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database "$apps_dir" >/dev/null 2>&1 || true
+  fi
+}
+
 phase4_licensing() {
-  log_info "=== Phase 4: License Activation & Status (ospp.vbs) ==="
+  log_info "=== Phase 4: License Activation & Desktop Integration ==="
 
   local ospp_vbs=""
   ospp_vbs="$(locate_ospp_vbs || true)"
 
   if [[ -z "$ospp_vbs" ]]; then
-    log_warn "ospp.vbs was not found in '$WINEPREFIX'. If ODT did not complete Click-to-Run deployment, finish setup or activate via File -> Account."
-    return 0
+    log_warn "ospp.vbs was not found in '$WINEPREFIX'. If ODT did not complete Click-to-Run deployment, finish setup or consider ./setup_winapps_host.sh."
+  else
+    activate_with_ospp "$ospp_vbs"
   fi
 
-  activate_with_ospp "$ospp_vbs"
+  create_desktop_launchers
   log_ok "Phase 4 complete."
 }
 
 # ---------------------------------------------------------------------------
-# Phase 5: GitHub Integration
+# Phase 5: Optional GitHub Integration (--push-git)
 # ---------------------------------------------------------------------------
 configure_git_identity() {
   local g_name g_email
@@ -494,13 +611,11 @@ configure_git_identity() {
 }
 
 phase5_github_integration() {
-  log_info "=== Phase 5: GitHub Integration ==="
-
-  if (( SKIP_GIT )); then
-    log_warn "Skipping Phase 5 GitHub integration (--skip-git)."
+  if (( ! PUSH_GIT )); then
     return 0
   fi
 
+  log_info "=== Phase 5: GitHub Integration ==="
   cd "$SCRIPT_DIR"
 
   if [[ ! -d .git ]]; then
@@ -510,14 +625,10 @@ phase5_github_integration() {
 
   configure_git_identity
 
-  local tracked_files=(install_office.sh configuration.xml README.md .gitignore PLAN.md research_notes.md)
+  local tracked_files=(install_office.sh setup_winapps_host.sh configuration.xml README.md .gitignore .gitattributes PLAN.md research_notes.md)
   local files_to_add=()
   for req_file in "${tracked_files[@]}"; do
-    if [[ -f "$req_file" ]]; then
-      files_to_add+=("$req_file")
-    else
-      log_warn "Expected project file '$req_file' not found in $SCRIPT_DIR."
-    fi
+    [[ -f "$req_file" ]] && files_to_add+=("$req_file")
   done
 
   if (( ${#files_to_add[@]} > 0 )); then

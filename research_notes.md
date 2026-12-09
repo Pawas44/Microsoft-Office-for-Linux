@@ -8,6 +8,9 @@
 5. `WineHQ AppDB Microsoft Office 2024 2025 2026`
 6. `"ProPlus2024Retail" Channel Office Deployment Tool`
 7. `Kali Linux Ubuntu 24.04 install wine winetricks p7zip-full 7zip package name`
+8. `Wine winetricks Office msxml6 riched20 gdiplus vcrun2022 vcrun2019 corefonts`
+9. `WinApps Office 2024 Linux KVM QEMU FreeRDP RemoteApp`
+10. `Office Deployment Tool official direct download link officedeploymenttool`
 
 ## Source URLs & Dates
 Note: The web search tool returned Google grounding redirect URLs without inline article publication timestamps; source domains and exact returned URLs are recorded verbatim below.
@@ -21,6 +24,8 @@ Note: The web search tool returned Google grounding redirect URLs without inline
 - Source 7 (office-watch.com — Office 2024 on Linux / WineHQ status): `https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQFiC2yNABbHeVCTi6UU0IeTvwjostJNOz9UTiRBHCpZBtJFRRmHtunDMr5afuzrkFvLqQPuIs_P2METQj1-FaWn6Fcpu3FES9nNln-FtQNHHRo34rmXC44gWsf8bsOOTejjrxE06uxCsKxV` (date not provided in search snippet)
 - Source 8 (yeslicense.org / microsoft.com — ProPlus2024Retail uses Channel="Retail"): `https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQF1DIZHOIMP879ud_VRVLYDzRJ-ECXT3Pk42h1FUxDPhrBZifQdxJNk6cBRCApMkt2hMEkLLpOqkqM3SQmgIfvzfx-kcO4NrH5AVbRK7Kiz21JDU0Esu1Orb6iBNW60rNg5r6RXfH6CGg_P3mi1CfQH5jHJkcOdQQsJ8dNPYDyoNG5_qnGxzNBnkntcnmzxBw==` (date not provided in search snippet)
 - Source 9 (digitalocean.com / linuxcapable.com — Ubuntu 24.04+ `7zip` replaces `p7zip-full` transitional package): `https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQG341FDtz-n6vw76K8F50xiJtejbxR80HiAqVOEDPZH6UMJKisRXFr99h1sceHSToCI2VzR2NEi27DVtx2QWUZlPVjlClkSgs8mjYj5NtL0hNwYIuA8FkV0w8hnSecwngoFbxGv4YdcxAWgbBymvf2XlxZiOkAtOm32OA==` (date not provided in search snippet)
+- Source 10 (helpdeskgeek.com — Wine Office `corefonts msxml6 riched20 gdiplus vcrun2019` verbs): `https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQHeh-0xzNQc-86fKG5h04Qm6AXmpo1BzMkWSxWBSTChPrZiI_ymi7nMWgm301EjKrVbmPZ9RbwguGJNN0a8Omt2orwldl9mFp0e7mdQdFLNaHaw-0HJOIVEQvQut6idwk470OnQ__P1nO8qvNQtZuyixQ5wgqnn7pOWEkZnXg4=` (date not provided in search snippet)
+- Source 11 (github.com — `winapps-org/winapps` KVM/QEMU + FreeRDP RemoteApp for Office 2024): `https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQHu_BNhYf6ngzEmlp4X8uUqKA3RLtY1LpSTvX1fz2xmccC000jgvZg--qmnqt8Uz49IpVUu9QLwwnNNHpWlJyKK60KoeFA2O7t7gfCMCMczgFYis2Ol31mLVbZ69A==` (date not provided in search snippet)
 
 ## Key Findings
 1. **Wine 64-bit Prefix & Dependencies:**
