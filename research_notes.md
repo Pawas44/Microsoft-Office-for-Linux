@@ -11,6 +11,7 @@
 8. `Wine winetricks Office msxml6 riched20 gdiplus vcrun2022 vcrun2019 corefonts`
 9. `WinApps Office 2024 Linux KVM QEMU FreeRDP RemoteApp`
 10. `Office Deployment Tool official direct download link officedeploymenttool`
+11. `WineHQ Staging install Ubuntu Debian Kali Office Wine DllOverrides riched20 msxml6`
 
 ## Source URLs & Dates
 Note: The web search tool returned Google grounding redirect URLs without inline article publication timestamps; source domains and exact returned URLs are recorded verbatim below.
@@ -26,6 +27,7 @@ Note: The web search tool returned Google grounding redirect URLs without inline
 - Source 9 (digitalocean.com / linuxcapable.com — Ubuntu 24.04+ `7zip` replaces `p7zip-full` transitional package): `https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQG341FDtz-n6vw76K8F50xiJtejbxR80HiAqVOEDPZH6UMJKisRXFr99h1sceHSToCI2VzR2NEi27DVtx2QWUZlPVjlClkSgs8mjYj5NtL0hNwYIuA8FkV0w8hnSecwngoFbxGv4YdcxAWgbBymvf2XlxZiOkAtOm32OA==` (date not provided in search snippet)
 - Source 10 (helpdeskgeek.com — Wine Office `corefonts msxml6 riched20 gdiplus vcrun2019` verbs): `https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQHeh-0xzNQc-86fKG5h04Qm6AXmpo1BzMkWSxWBSTChPrZiI_ymi7nMWgm301EjKrVbmPZ9RbwguGJNN0a8Omt2orwldl9mFp0e7mdQdFLNaHaw-0HJOIVEQvQut6idwk470OnQ__P1nO8qvNQtZuyixQ5wgqnn7pOWEkZnXg4=` (date not provided in search snippet)
 - Source 11 (github.com — `winapps-org/winapps` KVM/QEMU + FreeRDP RemoteApp for Office 2024): `https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQHu_BNhYf6ngzEmlp4X8uUqKA3RLtY1LpSTvX1fz2xmccC000jgvZg--qmnqt8Uz49IpVUu9QLwwnNNHpWlJyKK60KoeFA2O7t7gfCMCMczgFYis2Ol31mLVbZ69A==` (date not provided in search snippet)
+- Source 12 (gitlab.io / linuxhint.com — WineHQ Staging repository setup & `riched20`/`msxml6` DLL overrides): `https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQH8bBQVAXO0uRX_sE2b2lA8_XMFQm-ukOZg19pjOHwiugqCCBOYr1pjaAvjtBH9-VZ_qHM6IASkXZv4DT8_SpcJrFRKOQlExWW4zXejPLeuL3Ku-1B3A5Dy6xXvE4FgE0kL78mif0ObJ2KLiXo3NE_phOVvqTru1MlQkVH11WM4H_r9PbcVO2Bkc1bi3az6` (date not provided in search snippet)
 
 ## Key Findings
 1. **Wine 64-bit Prefix & Dependencies:**

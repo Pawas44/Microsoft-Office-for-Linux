@@ -18,7 +18,7 @@ CALLER_PWD="$(pwd)"
 WINEPREFIX="${WINEPREFIX:-$HOME/.wine-office2024}"
 WINEARCH="win64"
 REPO_REMOTE_URL="https://github.com/Pawas44/Microsoft-Office-for-Linux.git"
-COMMIT_MESSAGE="Make Linux workflow complete across Wine and WinApps"
+COMMIT_MESSAGE="Refine pure Wine Linux workflow (remove KVM/RDP helper)"
 
 SOURCE_PATH=""
 RESOLVED_SOURCE_DIR=""
@@ -255,8 +255,16 @@ preflight_runtime_checks() {
   major_ver="$(printf '%s' "$wine_ver" | sed -n 's/^wine-\([0-9]*\)\..*/\1/p')"
   if [[ -n "$major_ver" && "$major_ver" -lt 8 ]]; then
     log_warn "Wine $wine_ver is older than 8.0; Office 2024 Click-to-Run has very low compatibility on Wine < 8."
-    log_warn "Consider installing WineHQ Staging or using ./setup_winapps_host.sh (KVM + FreeRDP)."
+    log_warn "Consider upgrading to WineHQ Staging (see README.md)."
   fi
+}
+
+apply_wine_dll_overrides() {
+  log_info "Configuring Wine DLL overrides (riched20, msxml6, gdiplus -> native,builtin)..."
+  local reg_path='HKCU\Software\Wine\DllOverrides'
+  for dll in riched20 msxml6 gdiplus; do
+    run_cmd env WINEPREFIX="$WINEPREFIX" wine reg.exe add "$reg_path" /v "$dll" /t REG_SZ /d "native,builtin" /f >/dev/null
+  done
 }
 
 phase1_environment_setup() {
@@ -304,6 +312,7 @@ phase1_environment_setup() {
     done
     run_cmd env WINEPREFIX="$WINEPREFIX" WINEARCH="$WINEARCH" winetricks -q vcrun2019
     run_cmd env WINEPREFIX="$WINEPREFIX" WINEARCH="$WINEARCH" winetricks -q dotnet48
+    apply_wine_dll_overrides
   fi
 
   log_ok "Phase 1 complete."
@@ -462,8 +471,8 @@ phase3_install_office() {
   fi
 
   log_info "Running ODT configure inside Wine prefix ($WINEPREFIX)..."
-  log_warn "If ODT fails due to Wine Click-to-Run/WebView2 limits, run ./setup_winapps_host.sh for KVM + FreeRDP integration."
-  run_cmd env WINEPREFIX="$WINEPREFIX" WINEARCH="$WINEARCH" wine "$ODT_EXE" /configure "$win_config_xml"
+  log_warn "Note: Office 2024 Click-to-Run under Wine can still hit WebView2/RPC issues; WineHQ Staging is recommended if setup stalls."
+  run_cmd env WINEPREFIX="$WINEPREFIX" WINEARCH="$WINEARCH" WINEDLLOVERRIDES="riched20,msxml6,gdiplus=n,b" wine "$ODT_EXE" /configure "$win_config_xml"
   run_cmd env WINEPREFIX="$WINEPREFIX" wineserver -w
 
   log_ok "Phase 3 complete."
@@ -548,7 +557,7 @@ create_desktop_launchers() {
 [Desktop Entry]
 Type=Application
 Name=$label
-Exec=env WINEPREFIX="$WINEPREFIX" wine "$exe_path" %U
+Exec=env WINEPREFIX="$WINEPREFIX" WINEDLLOVERRIDES="riched20,msxml6,gdiplus=n,b" wine "$exe_path" %U
 Icon=application-x-ms-dos-executable
 Terminal=false
 Categories=Office;
@@ -574,7 +583,7 @@ phase4_licensing() {
   ospp_vbs="$(locate_ospp_vbs || true)"
 
   if [[ -z "$ospp_vbs" ]]; then
-    log_warn "ospp.vbs was not found in '$WINEPREFIX'. If ODT did not complete Click-to-Run deployment, finish setup or consider ./setup_winapps_host.sh."
+    log_warn "ospp.vbs was not found in '$WINEPREFIX'. If ODT did not complete Click-to-Run deployment, check WineHQ Staging or re-run with --dry-run."
   else
     activate_with_ospp "$ospp_vbs"
   fi
@@ -625,7 +634,7 @@ phase5_github_integration() {
 
   configure_git_identity
 
-  local tracked_files=(install_office.sh setup_winapps_host.sh configuration.xml README.md .gitignore .gitattributes PLAN.md research_notes.md)
+  local tracked_files=(install_office.sh configuration.xml README.md .gitignore .gitattributes PLAN.md research_notes.md)
   local files_to_add=()
   for req_file in "${tracked_files[@]}"; do
     [[ -f "$req_file" ]] && files_to_add+=("$req_file")
