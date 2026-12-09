@@ -1,0 +1,27 @@
+# Wine prefixes and Office runtime artifacts
+.wine-office2024/
+*.wineprefix/
+office_extracted/
+
+# Large installer media & binaries
+*.iso
+*.img
+*.cab
+*.esd
+*.wim
+*.exe
+*.msi
+*.dll
+Office/
+
+# Generated local configs containing product keys or runtime paths
+configuration.generated.xml
+*.local.xml
+*.env
+
+# Logs & OS artifacts
+*.log
+*.tmp
+prompt.txt
+.DS_Store
+Thumbs.db

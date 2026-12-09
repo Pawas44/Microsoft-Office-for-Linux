@@ -1,0 +1,3 @@
+# Ensure shell scripts always use LF line endings across Windows/Linux
+*.sh text eol=lf
+*.xml text eol=lf
